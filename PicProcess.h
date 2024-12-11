@@ -10,6 +10,7 @@
   void rotate_picture(struct picture *pic, int angle);
   void flip_picture(struct picture *pic, char plane);
   void blur_picture(struct picture *pic);
+  void parallel_blur_per_row(struct picture *pic);
   void parallel_blur_picture(struct picture *pic);
 
 #endif
