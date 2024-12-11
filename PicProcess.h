@@ -3,6 +3,8 @@
 
 #include "Picture.h"
 #include "Utils.h"
+
+  void initialize_thread_count();
   
   // picture transformation routines
   void invert_picture(struct picture *pic);

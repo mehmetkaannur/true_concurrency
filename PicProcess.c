@@ -6,11 +6,14 @@
 #include <semaphore.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 
   #define NO_RGB_COMPONENTS 3
   #define BLUR_REGION_SIZE 9
-  #define MAX_CONCURRENT_THREADS 100  // Maximum number of concurrent threads running at the same time
   #define SECTORS 16 // Number of sectors in sector-wise parallel implementation
+
+  // Maximum number of threads determined in run-time according to CPU
+  int max_concurrent_threads = 1;
 
   // Struct to pass arguments to thread functions for pixel-wise blur
   struct pixel_blur_args {
@@ -29,6 +32,28 @@
 
   // Semaphore for excessive thread's waiting for each other
   sem_t thread_semaphore;
+
+  // Function to determine the number of logical processors
+  static int get_num_logical_processors() {
+      int num_proc = 1;  // Default to 1 if detection fails
+
+      long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+      if(nprocs > 0){
+          num_proc = (int)nprocs;
+      }
+
+      if (num_proc < 1) {
+          num_proc = 1;  // Ensure at least one thread
+      }
+
+      return num_proc;
+  }
+
+  void initialize_thread_count() {
+    max_concurrent_threads = get_num_logical_processors();
+    printf("[*] Detected %d logical processors. Setting max_concurrent_threads to %d.\n",
+           get_num_logical_processors(), max_concurrent_threads);
+  }
 
 
   void invert_picture(struct picture *pic){
@@ -376,7 +401,7 @@
     void parallel_blur_per_row(struct picture *pic){
 
     // Initialize semaphore
-    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+    if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
       fprintf(stderr, "[!] Failed to initialize semaphore for row-wise parallel blur.\n");
       exit(EXIT_FAILURE);
     }
@@ -390,7 +415,7 @@
     }
 
     // Allocate stack space for threads array
-    pthread_t threads[MAX_CONCURRENT_THREADS];
+    pthread_t threads[max_concurrent_threads];
 
     // Counter for total threads
     int thread_count = 0;
@@ -419,7 +444,7 @@
 
       // Wait for an available thread slot
       if(sem_wait(&thread_semaphore) != 0){
-        perror("sem_wait");
+        fprintf(stderr, "[!] Failed to acquaire a thread slot.\n");
         free(args);
 
         // Wait for existing threads to finish before exiting
@@ -446,9 +471,9 @@
 
       /* If thread limit reached, join first thread on threads list,
         and shift the remaining threads in the list */
-      if(thread_count == MAX_CONCURRENT_THREADS){
+      if(thread_count == max_concurrent_threads){
         pthread_join(threads[0], NULL);
-        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (max_concurrent_threads - 1));
         thread_count--;
       }
     }
@@ -468,7 +493,7 @@
   void parallel_blur_per_column(struct picture *pic){
 
     // Initialize semaphore
-    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+    if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
       fprintf(stderr, "[!] Failed to initialize semaphore for column-wise parallel blur.\n");
       exit(EXIT_FAILURE);
     }
@@ -482,7 +507,7 @@
     }
 
     // Allocate stack space for threads array
-    pthread_t threads[MAX_CONCURRENT_THREADS];
+    pthread_t threads[max_concurrent_threads];
 
     // Counter for total threads
     int thread_count = 0;
@@ -511,7 +536,7 @@
 
       // Wait for an available thread slot
       if(sem_wait(&thread_semaphore) != 0){
-        perror("sem_wait");
+        fprintf(stderr, "[!] Failed to acquaire a thread slot.\n");
         free(args);
 
         // Wait for existing threads to finish before exiting
@@ -538,9 +563,9 @@
 
       /* If thread limit reached, join first thread on threads list,
         and shift the remaining threads in the list */
-      if(thread_count == MAX_CONCURRENT_THREADS){
+      if(thread_count == max_concurrent_threads){
         pthread_join(threads[0], NULL);
-        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (max_concurrent_threads - 1));
         thread_count--;
       }
     }
@@ -560,7 +585,7 @@
   void parallel_blur_sector(struct picture *pic){
 
     // Initialize semaphore
-    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+    if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
       fprintf(stderr, "[!] Failed to initialize semaphore for sector-wise parallel blur.\n");
       exit(EXIT_FAILURE);
     }
@@ -574,7 +599,7 @@
     }
 
     // Allocate stack space for threads array
-    pthread_t threads[MAX_CONCURRENT_THREADS];
+    pthread_t threads[max_concurrent_threads];
 
     // Counter for total threads
     int thread_count = 0;
@@ -610,7 +635,7 @@
 
       // Wait for an available thread slot
       if(sem_wait(&thread_semaphore) != 0){
-        perror("sem_wait");
+        fprintf(stderr, "[!] Failed to acquaire a thread slot.\n");
         free(args);
 
         // Wait for existing threads to finish before exiting
@@ -637,9 +662,9 @@
 
       /* If thread limit reached, join first thread on threads list,
         and shift the remaining threads in the list */
-      if(thread_count == MAX_CONCURRENT_THREADS){
+      if(thread_count == max_concurrent_threads){
         pthread_join(threads[0], NULL);
-        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (max_concurrent_threads - 1));
         thread_count--;
       }
     }
@@ -659,7 +684,7 @@
   void parallel_blur_picture(struct picture *pic){
 
   // Initialize semaphore
-  if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+  if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
     fprintf(stderr, "[!] Failed to initialize semaphore for parallel blur.\n");
     exit(EXIT_FAILURE);
   }
@@ -673,7 +698,7 @@
   }
 
   // Allocate stack space for threads array 
-  pthread_t threads[MAX_CONCURRENT_THREADS];
+  pthread_t threads[max_concurrent_threads];
 
   // Counter for total threads
   int thread_count = 0;
@@ -704,7 +729,7 @@
 
       // Wait for an available thread slot
       if(sem_wait(&thread_semaphore) != 0){
-        perror("sem_wait");
+        fprintf(stderr, "[!] Failed to acquaire a thread slot.\n");
         free(args);
 
         // Wait for existing threads to finish before exiting
@@ -731,9 +756,9 @@
 
       /* If thread limit reached, join first thread on threads list,
          and shift the remaining threads in the list */
-      if(thread_count == MAX_CONCURRENT_THREADS){
+      if(thread_count == max_concurrent_threads){
         pthread_join(threads[0], NULL);
-        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (max_concurrent_threads - 1));
         thread_count--;
       }
     }
