@@ -3,9 +3,18 @@
 #include "Utils.h"
 #include "Picture.h"
 
+// expected number of arguments for this program
+// (including command name itself)
+#define EXPECTED_ARGS 3
+
+// maximum permitted difference between pixel values 
+// (allows for some deviatrion due to lossy JPG compression)
+#define MAX_DIFF 10
+
+
   int main(int argc, char ** argv){
   
-    if(argc != 3){
+    if(argc != EXPECTED_ARGS){
       printf("usage: ./picture_compare <file_path_1> <file_path_2>\n");
       return 1;
     }
@@ -40,8 +49,10 @@
         int red_diff = pixel1.red - pixel2.red;
         int green_diff = pixel1.green - pixel2.green;
         int blue_diff = pixel1.blue - pixel2.blue;
+        int total_diff = red_diff + green_diff + blue_diff;
         
-        if( red_diff > 1 || red_diff < -1 || green_diff > 1 || green_diff < -1 || blue_diff > 1 || blue_diff < -1 ) {
+        // if total difference in pixel value exceeds maximum threshold, then report as error
+        if( total_diff > MAX_DIFF ) {
           printf("[!] fail - pictures not equal at cell (%i,%i)\n", i ,j);
           printf("    pixel1 RGB = \t(%i,\t %i,\t %i)\n", pixel1.red, pixel1.green, pixel1.blue);
           printf("    pixel2 RGB = \t(%i,\t %i,\t %i)\n", pixel2.red, pixel2.green, pixel2.blue);
