@@ -23,7 +23,7 @@
     return (uint64_t)ts.tv_sec * SEC_TO_NANO + (uint64_t)ts.tv_nsec;
   }
 
-  // Utility function to copy image data from src_pic to dest_pic using copy_image()
+  // Helper function to copy image data from src_pic to dest_pic
   static void copy_picture(struct picture *dest, struct picture *src) {
       // Clear dest if it was previously used
       clear_picture(dest);
@@ -32,7 +32,7 @@
       dest->height = src->height;
   }
 
-  // Utility function to reload the original source image from file
+  // Helper function to reload the original source image
   static void reload_source(struct picture *src_pic, const char *path) {
       clear_picture(src_pic);
       if(!init_picture_from_file(src_pic, path)) {

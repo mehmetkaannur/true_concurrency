@@ -7,10 +7,14 @@
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
+#include <stdint.h>
+#include <sys/resource.h>
+#include <limits.h>
 
   #define NO_RGB_COMPONENTS 3
   #define BLUR_REGION_SIZE 9
-  #define SECTORS 16 // Number of sectors in sector-wise parallel implementation
+  #define SECTORS 64 // Number of sectors in sector-wise parallel implementation
+  #define THREADS_IF_LIMIT_FAILS 1024 // Number of threads assumed in the OS, if getting max thread limit fails
 
   // Maximum number of threads determined in run-time according to CPU
   int max_concurrent_threads = 1;
@@ -28,31 +32,31 @@
   struct picture *src;
   struct picture *dest;
   int index;
-};
+  };
 
   // Semaphore for excessive thread's waiting for each other
   sem_t thread_semaphore;
 
-  // Function to determine the number of logical processors
-  static int get_num_logical_processors() {
-      int num_proc = 1;  // Default to 1 if detection fails
+  // Function to determine the number of allowed concurrent threads
+  static int get_max_allowed_threads() {
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NPROC, &limit) == 0) {
+        // Bound maximum number of threads by INT_MAX for safety
+        uint64_t val = (uint64_t)limit.rlim_cur;
+        if (val > (uint64_t)INT_MAX) {
+            val = INT_MAX;
+        }
+        return (int)val;
+    }
 
-      long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
-      if(nprocs > 0){
-          num_proc = (int)nprocs;
-      }
-
-      if (num_proc < 1) {
-          num_proc = 1;  // Ensure at least one thread
-      }
-
-      return num_proc;
+    // If we can't get the limit, then assume there are pre-defined number of threads
+    return THREADS_IF_LIMIT_FAILS; 
   }
 
   void initialize_thread_count() {
-    max_concurrent_threads = get_num_logical_processors();
-    printf("[*] Detected %d logical processors. Setting max_concurrent_threads to %d.\n",
-           get_num_logical_processors(), max_concurrent_threads);
+    max_concurrent_threads = get_max_allowed_threads();
+    printf("[*] Detected %d allowed concurrent threads. Setting max_concurrent_threads to %d.\n",
+           max_concurrent_threads, max_concurrent_threads);
   }
 
 
@@ -773,4 +777,4 @@
   clear_picture(pic);
   overwrite_picture(pic, &tmp);
   sem_destroy(&thread_semaphore);
-}
+  }
