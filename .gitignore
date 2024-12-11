@@ -1,0 +1,34 @@
+#This the the canonical lab .gitignore file
+
+#ignore temp files
+*~
+
+#ignore pdf files (just keep source files)
+*.pdf
+
+#ignore junk files from latex output
+*.out
+*.log
+*.aux
+*.nav
+*.snm
+*.toc
+*.vrb
+*.synctex.gz
+
+#ignore junk files from compiling C code
+*.o
+
+#ignore executable files created from this exercise
+blur_opt_exprmt
+concurrent_picture_lib
+picture_lib
+picture_compare
+
+#ignore junk files from compiling Haskell code
+*.hi
+
+#ignore other junk files
+*.backup
+*.kate-swp
+*.swp
