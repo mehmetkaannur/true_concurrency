@@ -582,7 +582,7 @@
   }
 
   // Sector-wise parallel blur function
-  void parallel_blur_sector(struct picture *pic){
+  void parallel_blur_per_sector(struct picture *pic){
 
     // Initialize semaphore
     if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
