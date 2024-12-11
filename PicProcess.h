@@ -12,6 +12,7 @@
   void blur_picture(struct picture *pic);
   void parallel_blur_per_row(struct picture *pic);
   void parallel_blur_per_column(struct picture *pic);
+  void parallel_blur_sector(struct picture *pic);
   void parallel_blur_picture(struct picture *pic);
 
 #endif

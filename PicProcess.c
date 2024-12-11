@@ -10,6 +10,7 @@
   #define NO_RGB_COMPONENTS 3
   #define BLUR_REGION_SIZE 9
   #define MAX_CONCURRENT_THREADS 100  // Maximum number of concurrent threads running at the same time
+  #define SECTORS 16 // Number of sectors in sector-wise parallel implementation
 
   // Struct to pass arguments to thread functions for pixel-wise blur
   struct pixel_blur_args {
@@ -190,93 +191,143 @@
     overwrite_picture(pic, &tmp);
   }
 
-  // Function pointer for row-wise parallel blur
-  void *row_blur_func(void *args) {
-  struct blur_args *blur_args = (struct blur_args *)args;
-  struct picture *src = blur_args->src;
-  struct picture *dest = blur_args->dest;
-  int row = blur_args->index;
+    // Function pointer for row-wise parallel blur
+    void *row_blur_func(void *args) {
+    struct blur_args *blur_args = (struct blur_args *)args;
+    struct picture *src = blur_args->src;
+    struct picture *dest = blur_args->dest;
+    int row = blur_args->index;
 
-  for(int j = 0; j < src->height; j++) {
-    struct pixel rgb = get_pixel(src, row, j);
+    for(int j = 0; j < src->height; j++) {
+      struct pixel rgb = get_pixel(src, row, j);
 
-    // Prevent modifying boundary pixels
-    if(row != 0 && j != 0 && row != src->width - 1 && j != src->height - 1){
-      int sum_red = rgb.red;
-      int sum_green = rgb.green;
-      int sum_blue = rgb.blue;
+      // Prevent modifying boundary pixels
+      if(row != 0 && j != 0 && row != src->width - 1 && j != src->height - 1){
+        int sum_red = rgb.red;
+        int sum_green = rgb.green;
+        int sum_blue = rgb.blue;
 
-      for(int m = -1; m <= 1; m++){
-        for(int n = -1; n <= 1; n++){
-          if(m != 0 || n != 0){
-            struct pixel neighbor = get_pixel(src, row + m, j + n);
-            sum_red += neighbor.red;
-            sum_green += neighbor.green;
-            sum_blue += neighbor.blue;
+        for(int m = -1; m <= 1; m++){
+          for(int n = -1; n <= 1; n++){
+            if(m != 0 || n != 0){
+              struct pixel neighbor = get_pixel(src, row + m, j + n);
+              sum_red += neighbor.red;
+              sum_green += neighbor.green;
+              sum_blue += neighbor.blue;
+            }
           }
         }
+
+        rgb.red = sum_red / BLUR_REGION_SIZE;
+        rgb.green = sum_green / BLUR_REGION_SIZE;
+        rgb.blue = sum_blue / BLUR_REGION_SIZE;
       }
 
-      rgb.red = sum_red / BLUR_REGION_SIZE;
-      rgb.green = sum_green / BLUR_REGION_SIZE;
-      rgb.blue = sum_blue / BLUR_REGION_SIZE;
+      set_pixel(dest, row, j, &rgb);
     }
 
-    set_pixel(dest, row, j, &rgb);
+    // Free the allocated memory for arguments
+    free(blur_args);
+
+    // Increase the semaphore
+    sem_post(&thread_semaphore);
+
+    return NULL;
   }
 
-  // Free the allocated memory for arguments
-  free(blur_args);
+  // Function pointer for column-wise parallel blur
+  void *column_blur_func(void *args) {
+    struct blur_args *blur_args = (struct blur_args *)args;
+    struct picture *src = blur_args->src;
+    struct picture *dest = blur_args->dest;
+    int column = blur_args->index;
 
-  // Increase the semaphore
-  sem_post(&thread_semaphore);
+    for(int i = 0; i < src->width; i++) {
+      struct pixel rgb = get_pixel(src, i, column);
 
-  return NULL;
-}
+      // Prevent modifying boundary pixels
+      if(i != 0 && column != 0 && i != src->width - 1 && column != src->height - 1){
+        int sum_red = rgb.red;
+        int sum_green = rgb.green;
+        int sum_blue = rgb.blue;
 
-// Function pointer for column-wise parallel blur
-void *column_blur_func(void *args) {
-  struct blur_args *blur_args = (struct blur_args *)args;
-  struct picture *src = blur_args->src;
-  struct picture *dest = blur_args->dest;
-  int column = blur_args->index;
-
-  for(int i = 0; i < src->width; i++) {
-    struct pixel rgb = get_pixel(src, i, column);
-
-    // Prevent modifying boundary pixels
-    if(i != 0 && column != 0 && i != src->width - 1 && column != src->height - 1){
-      int sum_red = rgb.red;
-      int sum_green = rgb.green;
-      int sum_blue = rgb.blue;
-
-      for(int m = -1; m <= 1; m++){
-        for(int n = -1; n <= 1; n++){
-          if(m != 0 || n != 0){
-            struct pixel neighbor = get_pixel(src, i + m, column + n);
-            sum_red += neighbor.red;
-            sum_green += neighbor.green;
-            sum_blue += neighbor.blue;
+        for(int m = -1; m <= 1; m++){
+          for(int n = -1; n <= 1; n++){
+            if(m != 0 || n != 0){
+              struct pixel neighbor = get_pixel(src, i + m, column + n);
+              sum_red += neighbor.red;
+              sum_green += neighbor.green;
+              sum_blue += neighbor.blue;
+            }
           }
         }
+
+        rgb.red = sum_red / BLUR_REGION_SIZE;
+        rgb.green = sum_green / BLUR_REGION_SIZE;
+        rgb.blue = sum_blue / BLUR_REGION_SIZE;
       }
 
-      rgb.red = sum_red / BLUR_REGION_SIZE;
-      rgb.green = sum_green / BLUR_REGION_SIZE;
-      rgb.blue = sum_blue / BLUR_REGION_SIZE;
+      set_pixel(dest, i, column, &rgb);
     }
 
-    set_pixel(dest, i, column, &rgb);
+    // Free the allocated memory for arguments
+    free(blur_args);
+
+    // Increase the semaphore
+    sem_post(&thread_semaphore);
+
+    return NULL;
   }
 
-  // Free the allocated memory for arguments
-  free(blur_args);
+  // Function pointer for sector-wise parallel blur
+  void *sector_blur_func(void *args) {
+    struct blur_args *blur_args = (struct blur_args *)args;
+    struct picture *src = blur_args->src;
+    struct picture *dest = blur_args->dest;
+    int sector = blur_args->index;
 
-  // Increase the semaphore
-  sem_post(&thread_semaphore);
+    int rows_per_sector = src->width / SECTORS;
+    int start_row = sector * rows_per_sector;
+    int end_row = (sector == SECTORS - 1) ? src->width : start_row + rows_per_sector;
 
-  return NULL;
-}
+    for(int i = start_row; i < end_row; i++) {
+      for(int j = 0; j < src->height; j++) {
+        struct pixel rgb = get_pixel(src, i, j);
+
+        // Prevent modifying boundary pixels
+        if(i != 0 && j != 0 && i != src->width - 1 && j != src->height - 1){
+          int sum_red = rgb.red;
+          int sum_green = rgb.green;
+          int sum_blue = rgb.blue;
+
+          for(int m = -1; m <= 1; m++){
+            for(int n = -1; n <= 1; n++){
+              if(m != 0 || n != 0){
+                struct pixel neighbor = get_pixel(src, i + m, j + n);
+                sum_red += neighbor.red;
+                sum_green += neighbor.green;
+                sum_blue += neighbor.blue;
+              }
+            }
+          }
+
+          rgb.red = sum_red / BLUR_REGION_SIZE;
+          rgb.green = sum_green / BLUR_REGION_SIZE;
+          rgb.blue = sum_blue / BLUR_REGION_SIZE;
+        }
+
+        set_pixel(dest, i, j, &rgb);
+      }
+    }
+
+    // Free the allocated memory for arguments
+    free(blur_args);
+
+    // Release the semaphore slot
+    sem_post(&thread_semaphore);
+
+    return NULL;
+  }
 
   // Function pointer for pixel-wise parallel blur
   void *pixel_blur_func(void *args) {
@@ -321,190 +372,289 @@ void *column_blur_func(void *args) {
     return NULL;
   }
 
-  // Row-wise parallel blur function
-  void parallel_blur_per_row(struct picture *pic){
+    // Row-wise parallel blur function
+    void parallel_blur_per_row(struct picture *pic){
 
-  // Initialize semaphore
-  if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
-    fprintf(stderr, "[!] Failed to initialize semaphore for row-wise parallel blur.\n");
-    exit(EXIT_FAILURE);
-  }
+    // Initialize semaphore
+    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+      fprintf(stderr, "[!] Failed to initialize semaphore for row-wise parallel blur.\n");
+      exit(EXIT_FAILURE);
+    }
 
-  // Create a temporary picture to store blurred pixels
-  struct picture tmp;
-  if(!init_picture_from_size(&tmp, pic->width, pic->height)){
-    fprintf(stderr, "[!] Failed to initialize temporary picture for row-wise parallel blur.\n");
+    // Create a temporary picture to store blurred pixels
+    struct picture tmp;
+    if(!init_picture_from_size(&tmp, pic->width, pic->height)){
+      fprintf(stderr, "[!] Failed to initialize temporary picture for row-wise parallel blur.\n");
+      sem_destroy(&thread_semaphore);
+      exit(EXIT_FAILURE);
+    }
+
+    // Allocate stack space for threads array
+    pthread_t threads[MAX_CONCURRENT_THREADS];
+
+    // Counter for total threads
+    int thread_count = 0;
+
+    // Iterate over each row in the picture
+    for(int i = 0 ; i < pic->width; i++){
+
+      // Allocate memory for thread arguments
+      struct blur_args *args = malloc(sizeof(struct blur_args));
+      if(args == NULL){
+        fprintf(stderr, "[!] Failed to allocate memory for thread arguments in row-wise parallel blur.\n");
+
+        // Wait for running threads to terminate before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
+      }
+
+      args->src = pic;
+      args->dest = &tmp;
+      args->index = i;  // Assign row number
+
+      // Wait for an available thread slot
+      if(sem_wait(&thread_semaphore) != 0){
+        perror("sem_wait");
+        free(args);
+
+        // Wait for existing threads to finish before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+        
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
+      }
+
+      // Create a new thread
+      int thr = pthread_create(&threads[thread_count], NULL, row_blur_func, args);
+
+      if(thr != 0){
+        fprintf(stderr, "[!] Failed to create thread for row %d: %s\n", i, strerror(thr));
+        free(args);
+        sem_post(&thread_semaphore);  // Increase semaphore on failure
+        continue;
+      }
+
+      thread_count++;
+
+      /* If thread limit reached, join first thread on threads list,
+        and shift the remaining threads in the list */
+      if(thread_count == MAX_CONCURRENT_THREADS){
+        pthread_join(threads[0], NULL);
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        thread_count--;
+      }
+    }
+
+    // Join the remaining threads
+    for(int t = 0; t < thread_count; t++){
+      pthread_join(threads[t], NULL);
+    }
+
+    // Clean up
+    clear_picture(pic);
+    overwrite_picture(pic, &tmp);
     sem_destroy(&thread_semaphore);
-    exit(EXIT_FAILURE);
   }
 
-  // Allocate stack space for threads array
-  pthread_t threads[MAX_CONCURRENT_THREADS];
+  // Column-wise parallel blur function
+  void parallel_blur_per_column(struct picture *pic){
 
-  // Counter for total threads
-  int thread_count = 0;
+    // Initialize semaphore
+    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+      fprintf(stderr, "[!] Failed to initialize semaphore for column-wise parallel blur.\n");
+      exit(EXIT_FAILURE);
+    }
 
-  // Iterate over each row in the picture
-  for(int i = 0 ; i < pic->width; i++){
-
-    // Allocate memory for thread arguments
-    struct blur_args *args = malloc(sizeof(struct blur_args));
-    if(args == NULL){
-      fprintf(stderr, "[!] Failed to allocate memory for thread arguments in row-wise parallel blur.\n");
-
-      // Wait for running threads to terminate before exiting
-      for(int t = 0; t < thread_count; t++){
-        pthread_join(threads[t], NULL);
-      }
-
-      clear_picture(&tmp);
+    // Create a temporary picture to store blurred pixels
+    struct picture tmp;
+    if(!init_picture_from_size(&tmp, pic->width, pic->height)){
+      fprintf(stderr, "[!] Failed to initialize temporary picture for column-wise parallel blur.\n");
       sem_destroy(&thread_semaphore);
       exit(EXIT_FAILURE);
     }
 
-    args->src = pic;
-    args->dest = &tmp;
-    args->index = i;  // Assign row number
+    // Allocate stack space for threads array
+    pthread_t threads[MAX_CONCURRENT_THREADS];
 
-    // Wait for an available thread slot
-    if(sem_wait(&thread_semaphore) != 0){
-      perror("sem_wait");
-      free(args);
+    // Counter for total threads
+    int thread_count = 0;
 
-      // Wait for existing threads to finish before exiting
-      for(int t = 0; t < thread_count; t++){
-        pthread_join(threads[t], NULL);
+    // Iterate over each column in the picture
+    for(int j = 0 ; j < pic->height; j++){
+
+      // Allocate memory for thread arguments
+      struct blur_args *args = malloc(sizeof(struct blur_args));
+      if(args == NULL){
+        fprintf(stderr, "[!] Failed to allocate memory for thread arguments in column-wise parallel blur.\n");
+
+        // Wait for running threads to terminate before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
       }
-      
-      clear_picture(&tmp);
-      sem_destroy(&thread_semaphore);
-      exit(EXIT_FAILURE);
+
+      args->src = pic;
+      args->dest = &tmp;
+      args->index = j;  // Assign column number
+
+      // Wait for an available thread slot
+      if(sem_wait(&thread_semaphore) != 0){
+        perror("sem_wait");
+        free(args);
+
+        // Wait for existing threads to finish before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+        
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
+      }
+
+      // Create a new thread
+      int thr = pthread_create(&threads[thread_count], NULL, column_blur_func, args);
+
+      if(thr != 0){
+        fprintf(stderr, "[!] Failed to create thread for column %d: %s\n", j, strerror(thr));
+        free(args);
+        sem_post(&thread_semaphore);  // Increase semaphore on failure
+        continue;
+      }
+
+      thread_count++;
+
+      /* If thread limit reached, join first thread on threads list,
+        and shift the remaining threads in the list */
+      if(thread_count == MAX_CONCURRENT_THREADS){
+        pthread_join(threads[0], NULL);
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        thread_count--;
+      }
     }
 
-    // Create a new thread
-    int thr = pthread_create(&threads[thread_count], NULL, row_blur_func, args);
-
-    if(thr != 0){
-      fprintf(stderr, "[!] Failed to create thread for row %d: %s\n", i, strerror(thr));
-      free(args);
-      sem_post(&thread_semaphore);  // Increase semaphore on failure
-      continue;
+    // Join the remaining threads
+    for(int t = 0; t < thread_count; t++){
+      pthread_join(threads[t], NULL);
     }
 
-    thread_count++;
-
-    /* If thread limit reached, join first thread on threads list,
-       and shift the remaining threads in the list */
-    if(thread_count == MAX_CONCURRENT_THREADS){
-      pthread_join(threads[0], NULL);
-      memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
-      thread_count--;
-    }
-  }
-
-  // Join the remaining threads
-  for(int t = 0; t < thread_count; t++){
-    pthread_join(threads[t], NULL);
-  }
-
-  // Clean up
-  clear_picture(pic);
-  overwrite_picture(pic, &tmp);
-  sem_destroy(&thread_semaphore);
-}
-
-// Column-wise parallel blur function
-void parallel_blur_per_column(struct picture *pic){
-
-  // Initialize semaphore
-  if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
-    fprintf(stderr, "[!] Failed to initialize semaphore for column-wise parallel blur.\n");
-    exit(EXIT_FAILURE);
-  }
-
-  // Create a temporary picture to store blurred pixels
-  struct picture tmp;
-  if(!init_picture_from_size(&tmp, pic->width, pic->height)){
-    fprintf(stderr, "[!] Failed to initialize temporary picture for column-wise parallel blur.\n");
+    // Clean up
+    clear_picture(pic);
+    overwrite_picture(pic, &tmp);
     sem_destroy(&thread_semaphore);
-    exit(EXIT_FAILURE);
   }
 
-  // Allocate stack space for threads array
-  pthread_t threads[MAX_CONCURRENT_THREADS];
+  // Sector-wise parallel blur function
+  void parallel_blur_sector(struct picture *pic){
 
-  // Counter for total threads
-  int thread_count = 0;
+    // Initialize semaphore
+    if(sem_init(&thread_semaphore, 0, MAX_CONCURRENT_THREADS) != 0){
+      fprintf(stderr, "[!] Failed to initialize semaphore for sector-wise parallel blur.\n");
+      exit(EXIT_FAILURE);
+    }
 
-  // Iterate over each column in the picture
-  for(int j = 0 ; j < pic->height; j++){
-
-    // Allocate memory for thread arguments
-    struct blur_args *args = malloc(sizeof(struct blur_args));
-    if(args == NULL){
-      fprintf(stderr, "[!] Failed to allocate memory for thread arguments in column-wise parallel blur.\n");
-
-      // Wait for running threads to terminate before exiting
-      for(int t = 0; t < thread_count; t++){
-        pthread_join(threads[t], NULL);
-      }
-
-      clear_picture(&tmp);
+    // Create a temporary picture to store blurred pixels
+    struct picture tmp;
+    if(!init_picture_from_size(&tmp, pic->width, pic->height)){
+      fprintf(stderr, "[!] Failed to initialize temporary picture for sector-wise parallel blur.\n");
       sem_destroy(&thread_semaphore);
       exit(EXIT_FAILURE);
     }
 
-    args->src = pic;
-    args->dest = &tmp;
-    args->index = j;  // Assign column number
+    // Allocate stack space for threads array
+    pthread_t threads[MAX_CONCURRENT_THREADS];
 
-    // Wait for an available thread slot
-    if(sem_wait(&thread_semaphore) != 0){
-      perror("sem_wait");
-      free(args);
+    // Counter for total threads
+    int thread_count = 0;
 
-      // Wait for existing threads to finish before exiting
-      for(int t = 0; t < thread_count; t++){
-        pthread_join(threads[t], NULL);
+    int rows_per_sector = pic->width / SECTORS;
+    if(rows_per_sector == 0) rows_per_sector = 1; // Ensure at least one row per sector
+
+    // Iterate over each sector in the picture
+    for(int s = 0 ; s < SECTORS; s++){
+
+      // Calculate start and end rows for the sector
+      int start_row = s * rows_per_sector;
+      int end_row = (s == SECTORS - 1) ? pic->width : start_row + rows_per_sector;
+
+      // Allocate memory for thread arguments
+      struct blur_args *args = malloc(sizeof(struct blur_args));
+      if(args == NULL){
+        fprintf(stderr, "[!] Failed to allocate memory for thread arguments in sector-wise parallel blur.\n");
+
+        // Wait for running threads to terminate before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
       }
-      
-      clear_picture(&tmp);
-      sem_destroy(&thread_semaphore);
-      exit(EXIT_FAILURE);
+
+      args->src = pic;
+      args->dest = &tmp;
+      args->index = s;  // Sector number
+
+      // Wait for an available thread slot
+      if(sem_wait(&thread_semaphore) != 0){
+        perror("sem_wait");
+        free(args);
+
+        // Wait for existing threads to finish before exiting
+        for(int t = 0; t < thread_count; t++){
+          pthread_join(threads[t], NULL);
+        }
+        
+        clear_picture(&tmp);
+        sem_destroy(&thread_semaphore);
+        exit(EXIT_FAILURE);
+      }
+
+      // Create a new thread
+      int thr = pthread_create(&threads[thread_count], NULL, sector_blur_func, args);
+
+      if(thr != 0){
+        fprintf(stderr, "[!] Failed to create thread for sector %d: %s\n", s, strerror(thr));
+        free(args);
+        sem_post(&thread_semaphore);  // Increase semaphore on failure
+        continue;
+      }
+
+      thread_count++;
+
+      /* If thread limit reached, join first thread on threads list,
+        and shift the remaining threads in the list */
+      if(thread_count == MAX_CONCURRENT_THREADS){
+        pthread_join(threads[0], NULL);
+        memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
+        thread_count--;
+      }
     }
 
-    // Create a new thread
-    int thr = pthread_create(&threads[thread_count], NULL, column_blur_func, args);
-
-    if(thr != 0){
-      fprintf(stderr, "[!] Failed to create thread for column %d: %s\n", j, strerror(thr));
-      free(args);
-      sem_post(&thread_semaphore);  // Increase semaphore on failure
-      continue;
+    // Join the remaining threads
+    for(int t = 0; t < thread_count; t++){
+      pthread_join(threads[t], NULL);
     }
 
-    thread_count++;
-
-    /* If thread limit reached, join first thread on threads list,
-       and shift the remaining threads in the list */
-    if(thread_count == MAX_CONCURRENT_THREADS){
-      pthread_join(threads[0], NULL);
-      memmove(&threads[0], &threads[1], sizeof(pthread_t) * (MAX_CONCURRENT_THREADS - 1));
-      thread_count--;
-    }
+    // Clean up
+    clear_picture(pic);
+    overwrite_picture(pic, &tmp);
+    sem_destroy(&thread_semaphore);
   }
-
-  // Join the remaining threads
-  for(int t = 0; t < thread_count; t++){
-    pthread_join(threads[t], NULL);
-  }
-
-  // Clean up
-  clear_picture(pic);
-  overwrite_picture(pic, &tmp);
-  sem_destroy(&thread_semaphore);
-}
-  
+    
   // Pixel-wise parallel blur function
   void parallel_blur_picture(struct picture *pic){
 
