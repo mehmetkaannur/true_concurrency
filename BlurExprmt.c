@@ -5,16 +5,18 @@
 #include <stdlib.h>
 #include <time.h>
 #include <errno.h>
+#include <math.h>
 #include "Utils.h"
 #include "Picture.h"
 #include "PicProcess.h"
 
   #define SEC_TO_NANO 1000000000L
+  #define MAX_ITERATIONS 1000
 
 // ---------- MAIN PROGRAM ---------- \\
 
   // Function to get passed time
-  uint64_t get_time_ns() {
+  static uint64_t get_time_ns(){
     struct timespec ts;
     if(clock_gettime(CLOCK_MONOTONIC, &ts) != 0){
       fprintf(stderr, "[!] Failed to get passed time.");
@@ -24,7 +26,7 @@
   }
 
   // Helper function to copy image data from src_pic to dest_pic
-  static void copy_picture(struct picture *dest, struct picture *src) {
+  static void copy_picture(struct picture *dest, struct picture *src){
       // Clear dest if it was previously used
       clear_picture(dest);
       dest->img = copy_image(src->img);
@@ -33,145 +35,135 @@
   }
 
   // Helper function to reload the original source image
-  static void reload_source(struct picture *src_pic, const char *path) {
+  static void reload_source(struct picture *src_pic, const char *path){
       clear_picture(src_pic);
-      if(!init_picture_from_file(src_pic, path)) {
+      if(!init_picture_from_file(src_pic, path)){
           fprintf(stderr, "[!] Failed to reload image: %s\n", path);
           exit(EXIT_FAILURE);
       }
   }
 
+  // Function to calculate mean
+  static double calculate_mean(double *times, int count){
+      double sum = 0.0;
+      for (int i = 0; i < count; i++){
+          sum += times[i];
+      }
+      return sum / count;
+  }
+
+  // Function to calculate standard deviation
+  static double calculate_std_dev(double *times, int count, double mean){
+      double sum_sq_diff = 0.0;
+      for (int i = 0; i < count; i++){
+          double diff = times[i] - mean;
+          sum_sq_diff += diff * diff;
+      }
+      return sqrt(sum_sq_diff / count);
+  }
+
   int main(int argc, char **argv){
-      if(argc != 2){
-        printf("Usage: %s <input_image_path>\n", argv[0]);
-        return EXIT_FAILURE;
-      }
+    if(argc != 3){
+      printf("Usage: %s <input_image_path> <number_of_iterations>\n", argv[0]);
+      return EXIT_FAILURE;
+    }
 
-      const char *input_path = argv[1];
-      printf("Blur Optimization Experiment\n");
-      printf("Input Image: %s\n", input_path);
+    const char *input_path = argv[1];
+    int num_iterations = atoi(argv[2]);
 
-      // Load the original image
-      struct picture src_pic;
-      if(!init_picture_from_file(&src_pic, input_path)){
-        fprintf(stderr, "[!] Failed to load image: %s\n", input_path);
-        return EXIT_FAILURE;
-      }
+    if(num_iterations <= 0 || num_iterations > MAX_ITERATIONS){
+      fprintf(stderr, "[!] Number of iterations must be between 1 and %d\n", MAX_ITERATIONS);
+      return EXIT_FAILURE;
+    }
 
-      // Prepare destination pictures
-      struct picture dest_seq, dest_row, dest_col, dest_sec, dest_pix;
-      if(!init_picture_from_size(&dest_seq, src_pic.width, src_pic.height) ||
-        !init_picture_from_size(&dest_row, src_pic.width, src_pic.height) ||
-        !init_picture_from_size(&dest_col, src_pic.width, src_pic.height) ||
-        !init_picture_from_size(&dest_sec, src_pic.width, src_pic.height) ||
-        !init_picture_from_size(&dest_pix, src_pic.width, src_pic.height)) {
+    printf("Blur Experiment\n");
+    printf("Input Image: %s\n", input_path);
+    printf("Number of Iterations: %d\n\n", num_iterations);
 
-        fprintf(stderr, "[!] Failed to initialize destination images.\n");
-        clear_picture(&src_pic);
-        return EXIT_FAILURE;
-      }
+    // Prepare times arrays for each method
+    double seq_times[MAX_ITERATIONS];
+    double row_times[MAX_ITERATIONS];
+    double col_times[MAX_ITERATIONS];
+    double sec_times[MAX_ITERATIONS];
+    double pix_times[MAX_ITERATIONS];
 
-      uint64_t start_time, end_time;
-      double seq_time, row_time, col_time, sec_time, pix_time;
+    uint64_t start_time, end_time;
 
-      // Initialize thread count (max_concurrent_threads) based on CPU
-      initialize_thread_count();
+    // Load the original image
+    struct picture src_pic;
+    if(!init_picture_from_file(&src_pic, input_path)){
+      fprintf(stderr, "[!] Failed to load image: %s\n", input_path);
+      return EXIT_FAILURE;
+    }
 
+    // Initialize thread count (max_concurrent_threads) based on CPU
+    initialize_thread_count();
+
+    // Perform iterations for each blur method
+    for (int iter = 0; iter < num_iterations; iter++){
       // 1. Sequential Blur
-      printf("\nRunning Sequential Blur...\n");
       start_time = get_time_ns();
-      blur_picture(&src_pic);  // Apply sequential blur
+      blur_picture(&src_pic);
       end_time = get_time_ns();
-      seq_time = (double)(end_time - start_time) / SEC_TO_NANO;
-      printf("Sequential Blur Time: %.6f seconds\n", seq_time);
-
-      // Copy src_pic into dest_seq
-      copy_picture(&dest_seq, &src_pic);
-
-      // Reload the original source image
+      seq_times[iter] = (double)(end_time - start_time) / SEC_TO_NANO;
       reload_source(&src_pic, input_path);
 
       // 2. Row-wise Parallel Blur
-      printf("\nRunning Row-wise Parallel Blur...\n");
       start_time = get_time_ns();
-      parallel_blur_per_row(&src_pic); 
+      parallel_blur_per_row(&src_pic);
       end_time = get_time_ns();
-      row_time = (double)(end_time - start_time) / SEC_TO_NANO;
-      printf("Row-wise Parallel Blur Time: %.6f seconds\n", row_time);
-
-      copy_picture(&dest_row, &src_pic);
+      row_times[iter] = (double)(end_time - start_time) / SEC_TO_NANO;
       reload_source(&src_pic, input_path);
 
       // 3. Column-wise Parallel Blur
-      printf("\nRunning Column-wise Parallel Blur...\n");
       start_time = get_time_ns();
       parallel_blur_per_column(&src_pic);
       end_time = get_time_ns();
-      col_time = (double)(end_time - start_time) / SEC_TO_NANO;
-      printf("Column-wise Parallel Blur Time: %.6f seconds\n", col_time);
-
-      copy_picture(&dest_col, &src_pic);
+      col_times[iter] = (double)(end_time - start_time) / SEC_TO_NANO;
       reload_source(&src_pic, input_path);
 
       // 4. Sector-wise Parallel Blur
-      printf("\nRunning Sector-wise Parallel Blur...\n");
       start_time = get_time_ns();
       parallel_blur_per_sector(&src_pic);
       end_time = get_time_ns();
-      sec_time = (double)(end_time - start_time) / SEC_TO_NANO;
-      printf("Sector-wise Parallel Blur Time: %.6f seconds\n", sec_time);
-
-      copy_picture(&dest_sec, &src_pic);
+      sec_times[iter] = (double)(end_time - start_time) / SEC_TO_NANO;
       reload_source(&src_pic, input_path);
 
       // 5. Pixel-wise Parallel Blur
-      printf("\nRunning Pixel-wise Parallel Blur...\n");
       start_time = get_time_ns();
-      parallel_blur_picture(&src_pic); 
+      parallel_blur_picture(&src_pic);
       end_time = get_time_ns();
-      pix_time = (double)(end_time - start_time) / SEC_TO_NANO;
-      printf("Pixel-wise Parallel Blur Time: %.6f seconds\n", pix_time);
+      pix_times[iter] = (double)(end_time - start_time) / SEC_TO_NANO;
+      reload_source(&src_pic, input_path);
+    }
 
-      copy_picture(&dest_pix, &src_pic);
+    // Calculate mean and standard deviation for each method
+    double seq_mean = calculate_mean(seq_times, num_iterations);
+    double row_mean = calculate_mean(row_times, num_iterations);
+    double col_mean = calculate_mean(col_times, num_iterations);
+    double sec_mean = calculate_mean(sec_times, num_iterations);
+    double pix_mean = calculate_mean(pix_times, num_iterations);
 
-      // Save blurred images
-      printf("\nSaving Blurred Images...\n");
-      if(!save_picture_to_file(&dest_seq, "blur_sequential.jpg")) {
-          fprintf(stderr, "[!] Failed to save blur_sequential.jpg\n");
-      }
-      if(!save_picture_to_file(&dest_row, "blur_row_parallel.jpg")) {
-          fprintf(stderr, "[!] Failed to save blur_row_parallel.jpg\n");
-      }
-      if(!save_picture_to_file(&dest_col, "blur_column_parallel.jpg")) {
-          fprintf(stderr, "[!] Failed to save blur_column_parallel.jpg\n");
-      }
-      if(!save_picture_to_file(&dest_sec, "blur_sector_parallel.jpg")) {
-          fprintf(stderr, "[!] Failed to save blur_sector_parallel.jpg\n");
-      }
-      if(!save_picture_to_file(&dest_pix, "blur_pixel_parallel.jpg")) {
-          fprintf(stderr, "[!] Failed to save blur_pixel_parallel.jpg\n");
-      }
-      printf("Blurred images saved successfully.\n");
+    double seq_std = calculate_std_dev(seq_times, num_iterations, seq_mean);
+    double row_std = calculate_std_dev(row_times, num_iterations, row_mean);
+    double col_std = calculate_std_dev(col_times, num_iterations, col_mean);
+    double sec_std = calculate_std_dev(sec_times, num_iterations, sec_mean);
+    double pix_std = calculate_std_dev(pix_times, num_iterations, pix_mean);
 
-      // Display execution times
-      printf("\nExecution Time Results (in seconds):\n");
-      printf("-------------------------------------------------------------\n");
-      printf("| %-30s | %-10s |\n", "Strategy", "Time (s)");
-      printf("-------------------------------------------------------------\n");
-      printf("| %-30s | %-10.6f |\n", "Sequential Blur", seq_time);
-      printf("| %-30s | %-10.6f |\n", "Row-wise Parallel", row_time);
-      printf("| %-30s | %-10.6f |\n", "Column-wise Parallel", col_time);
-      printf("| %-30s | %-10.6f |\n", "Sector-wise Parallel", sec_time);
-      printf("| %-30s | %-10.6f |\n", "Pixel-wise Parallel", pix_time);
-      printf("-------------------------------------------------------------\n");
+    // Display results
+    printf("Execution Time Results (Mean ± Standard Deviation in seconds):\n");
+    printf("-------------------------------------------------------------\n");
+    printf("| %-30s | %-15s | %-15s |\n", "Strategy", "Mean Time (s)", "Std Deviation");
+    printf("-------------------------------------------------------------\n");
+    printf("| %-30s | %-15.6f | %-15.6f |\n", "Sequential Blur", seq_mean, seq_std);
+    printf("| %-30s | %-15.6f | %-15.6f |\n", "Row-wise Parallel", row_mean, row_std);
+    printf("| %-30s | %-15.6f | %-15.6f |\n", "Column-wise Parallel", col_mean, col_std);
+    printf("| %-30s | %-15.6f | %-15.6f |\n", "Sector-wise Parallel", sec_mean, sec_std);
+    printf("| %-30s | %-15.6f | %-15.6f |\n", "Pixel-wise Parallel", pix_mean, pix_std);
+    printf("-------------------------------------------------------------\n");
 
-      // Clean up
-      clear_picture(&src_pic);
-      clear_picture(&dest_seq);
-      clear_picture(&dest_row);
-      clear_picture(&dest_col);
-      clear_picture(&dest_sec);
-      clear_picture(&dest_pix);
+    // Clean up
+    clear_picture(&src_pic);
 
-      return EXIT_SUCCESS;
+    return EXIT_SUCCESS;
   }

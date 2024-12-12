@@ -17,7 +17,7 @@
   #define THREADS_IF_LIMIT_FAILS 1024 // Number of threads assumed in the OS, if getting max thread limit fails
 
   // Struct to pass arguments to thread functions for pixel-wise blur
-  struct pixel_blur_args {
+  struct pixel_blur_args{
     struct picture *src;
     struct picture *dest;
     int x;
@@ -25,7 +25,7 @@
   };
 
   // Struct to pass arguments to thread functions for row-wise, column-wise, sector-wise blur
-  struct blur_args {
+  struct blur_args{
   struct picture *src;
   struct picture *dest;
   int index;
@@ -38,12 +38,12 @@
   sem_t thread_semaphore;
 
   // Function to determine the number of allowed concurrent threads
-  static int get_max_allowed_threads() {
+  static int get_max_allowed_threads(){
     struct rlimit limit;
-    if (getrlimit(RLIMIT_NPROC, &limit) == 0) {
+    if (getrlimit(RLIMIT_NPROC, &limit) == 0){
         // Bound maximum number of threads by INT_MAX for safety
         uint64_t val = (uint64_t)limit.rlim_cur;
-        if (val > (uint64_t)INT_MAX) {
+        if (val > (uint64_t)INT_MAX){
             val = INT_MAX;
         }
         return (int)val;
@@ -53,7 +53,7 @@
     return THREADS_IF_LIMIT_FAILS; 
   }
 
-  void initialize_thread_count() {
+  void initialize_thread_count(){
     max_concurrent_threads = get_max_allowed_threads();
     printf("[*] Detected %d allowed concurrent threads. Setting max_concurrent_threads to %d.\n",
            max_concurrent_threads, max_concurrent_threads);
@@ -221,13 +221,13 @@
   }
 
   // Helper for computing blurred pixels
-  static struct pixel compute_blurred_pixel(struct picture *src, int x, int y) {
+  static struct pixel compute_blurred_pixel(struct picture *src, int x, int y){
 
     // Get the pixel to blur
     struct pixel center = get_pixel(src, x, y);
 
     // If boundary pixel, return without modifying
-    if(x == 0 || y == 0 || x == src->width - 1 || y == src->height - 1) {
+    if(x == 0 || y == 0 || x == src->width - 1 || y == src->height - 1){
       return center;
     }
 
@@ -258,13 +258,13 @@
   /* ----- PARALLEL BLUR FUNCTION POINTERS FOR THREADS ----- */
 
   // Function pointer for row-wise parallel blur
-  void *row_blur_func(void *args) {
+  void *row_blur_func(void *args){
     struct blur_args *blur_args = (struct blur_args *)args;
     struct picture *src = blur_args->src;
     struct picture *dest = blur_args->dest;
     int row = blur_args->index;
 
-    for(int j = 0; j < src->height; j++) {
+    for(int j = 0; j < src->height; j++){
       struct pixel rgb = compute_blurred_pixel(src, row, j);
       set_pixel(dest, row, j, &rgb);
     }
@@ -279,13 +279,13 @@
   }
 
   // Function pointer for column-wise parallel blur
-  void *column_blur_func(void *args) {
+  void *column_blur_func(void *args){
     struct blur_args *blur_args = (struct blur_args *)args;
     struct picture *src = blur_args->src;
     struct picture *dest = blur_args->dest;
     int column = blur_args->index;
 
-    for(int i = 0; i < src->width; i++) {
+    for(int i = 0; i < src->width; i++){
       struct pixel rgb = compute_blurred_pixel(src, i, column);
       set_pixel(dest, i, column, &rgb);
     }
@@ -300,7 +300,7 @@
   }
 
   // Function pointer for sector-wise parallel blur
-  void *sector_blur_func(void *args) {
+  void *sector_blur_func(void *args){
     struct blur_args *blur_args = (struct blur_args *)args;
     struct picture *src = blur_args->src;
     struct picture *dest = blur_args->dest;
@@ -313,8 +313,8 @@
     int start_row = sector * rows_per_sector;
     int end_row = (sector == SECTORS - 1) ? src->width : start_row + rows_per_sector;
 
-    for(int i = start_row; i < end_row; i++) {
-      for(int j = 0; j < src->height; j++) {
+    for(int i = start_row; i < end_row; i++){
+      for(int j = 0; j < src->height; j++){
         struct pixel rgb = compute_blurred_pixel(src, i, j);
         set_pixel(dest, i, j, &rgb);
       }
@@ -330,7 +330,7 @@
   }
 
   // Function pointer for pixel-wise parallel blur
-  void *pixel_blur_func(void *args) {
+  void *pixel_blur_func(void *args){
     struct pixel_blur_args *pb_args = (struct pixel_blur_args *)args;
     struct pixel rgb = compute_blurred_pixel(pb_args->src, pb_args->x, pb_args->y);
     set_pixel(pb_args->dest, pb_args->x, pb_args->y, &rgb);
@@ -350,7 +350,7 @@
                                 size_t arg_size,
                                 void (*init_args_func)(void *arg_ptr, struct picture *src, struct picture *dest, int index),
                                 void *(*thread_func)(void*)) 
-  {
+ {
 
     // Initialize semaphore
     if(sem_init(&thread_semaphore, 0, max_concurrent_threads) != 0){
@@ -373,10 +373,10 @@
     int thread_count = 0;
 
     // Iterate over the desired structure in the picture
-    for(int task_idx = 0; task_idx < num_tasks; task_idx++) {
+    for(int task_idx = 0; task_idx < num_tasks; task_idx++){
 
       // Wait for an available thread slot
-      if(sem_wait(&thread_semaphore) != 0) {
+      if(sem_wait(&thread_semaphore) != 0){
         fprintf(stderr, "[!] Failed to acquire a thread slot.\n");
         
         // Wait for existing threads to finish before exiting
@@ -442,7 +442,7 @@
   /* ----- HELPERS FOR INITIALIZING THREAD ARGUMENTS ----- */
   
   // Helper function for initializing row-wise parallel blur arguments
-  static void init_row_args(void *arg_ptr, struct picture *src, struct picture *dest, int index) {
+  static void init_row_args(void *arg_ptr, struct picture *src, struct picture *dest, int index){
     struct blur_args *args = (struct blur_args *)arg_ptr;
     args->src = src;
     args->dest = dest;
@@ -450,7 +450,7 @@
   }
 
   // Helper function for initializing column-wise parallel blur arguments
-  static void init_col_args(void *arg_ptr, struct picture *src, struct picture *dest, int index) {
+  static void init_col_args(void *arg_ptr, struct picture *src, struct picture *dest, int index){
     struct blur_args *args = (struct blur_args *)arg_ptr;
     args->src = src;
     args->dest = dest;
@@ -458,7 +458,7 @@
   }
 
   // Helper function for initializing sector-wise parallel blur arguments
-  static void init_sector_args(void *arg_ptr, struct picture *src, struct picture *dest, int index) {
+  static void init_sector_args(void *arg_ptr, struct picture *src, struct picture *dest, int index){
     struct blur_args *args = (struct blur_args *)arg_ptr;
     args->src = src;
     args->dest = dest;
@@ -466,7 +466,7 @@
   }
 
   // Helper function for initializing pixel-wise parallel blur arguments
-  static void init_pixel_args(void *arg_ptr, struct picture *src, struct picture *dest, int index) {
+  static void init_pixel_args(void *arg_ptr, struct picture *src, struct picture *dest, int index){
     struct pixel_blur_args *args = (struct pixel_blur_args *)arg_ptr;
     int x = index / dest->height;
     int y = index % dest->height;
