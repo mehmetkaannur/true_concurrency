@@ -27,39 +27,39 @@
 
   // Helper function to copy image data from src_pic to dest_pic
   static void copy_picture(struct picture *dest, struct picture *src){
-      // Clear dest if it was previously used
-      clear_picture(dest);
-      dest->img = copy_image(src->img);
-      dest->width = src->width;
-      dest->height = src->height;
+    // Clear dest if it was previously used
+    clear_picture(dest);
+    dest->img = copy_image(src->img);
+    dest->width = src->width;
+    dest->height = src->height;
   }
 
   // Helper function to reload the original source image
   static void reload_source(struct picture *src_pic, const char *path){
-      clear_picture(src_pic);
-      if(!init_picture_from_file(src_pic, path)){
-          fprintf(stderr, "[!] Failed to reload image: %s\n", path);
-          exit(EXIT_FAILURE);
-      }
+    clear_picture(src_pic);
+    if(!init_picture_from_file(src_pic, path)){
+      fprintf(stderr, "[!] Failed to reload image: %s\n", path);
+      exit(EXIT_FAILURE);
+    }
   }
 
   // Function to calculate mean
   static double calculate_mean(double *times, int count){
-      double sum = 0.0;
-      for (int i = 0; i < count; i++){
-          sum += times[i];
-      }
-      return sum / count;
+    double sum = 0.0;
+    for (int i = 0; i < count; i++){
+      sum += times[i];
+    }
+    return sum / count;
   }
 
   // Function to calculate standard deviation
   static double calculate_std_dev(double *times, int count, double mean){
-      double sum_sq_diff = 0.0;
-      for (int i = 0; i < count; i++){
-          double diff = times[i] - mean;
-          sum_sq_diff += diff * diff;
-      }
-      return sqrt(sum_sq_diff / count);
+    double sum_sq_diff = 0.0;
+    for (int i = 0; i < count; i++){
+      double diff = times[i] - mean;
+      sum_sq_diff += diff * diff;
+    }
+    return sqrt(sum_sq_diff / count);
   }
 
   int main(int argc, char **argv){

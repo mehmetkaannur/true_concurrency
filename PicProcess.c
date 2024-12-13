@@ -26,9 +26,9 @@
 
   // Struct to pass arguments to thread functions for row-wise, column-wise, sector-wise blur
   struct blur_args{
-  struct picture *src;
-  struct picture *dest;
-  int index;
+    struct picture *src;
+    struct picture *dest;
+    int index;
   };
 
   // Maximum number of threads determined in run-time according to CPU
@@ -41,12 +41,12 @@
   static int get_max_allowed_threads(){
     struct rlimit limit;
     if (getrlimit(RLIMIT_NPROC, &limit) == 0){
-        // Bound maximum number of threads by INT_MAX for safety
-        uint64_t val = (uint64_t)limit.rlim_cur;
-        if (val > (uint64_t)INT_MAX){
-            val = INT_MAX;
-        }
-        return (int)val;
+      // Bound maximum number of threads by INT_MAX for safety
+      uint64_t val = (uint64_t)limit.rlim_cur;
+      if (val > (uint64_t)INT_MAX){
+        val = INT_MAX;
+      }
+      return (int)val;
     }
 
     // If we can't get the limit, then assume there are pre-defined number of threads
