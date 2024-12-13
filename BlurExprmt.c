@@ -11,7 +11,7 @@
 #include "PicProcess.h"
 
   #define SEC_TO_NANO 1000000000L
-  #define MAX_ITERATIONS 1000
+  #define MAX_ITERATIONS 1000 // Maximum number of iterations for experiment
 
 // ---------- MAIN PROGRAM ---------- \\
 
@@ -62,6 +62,7 @@
     return sqrt(sum_sq_diff / count);
   }
 
+  // Input format: ./blur_opt_exprmt <image_path> <no_of_iterations>
   int main(int argc, char **argv){
     if(argc != 3){
       printf("Usage: %s <input_image_path> <number_of_iterations>\n", argv[0]);

@@ -473,7 +473,7 @@
     args->src = src;
     args->dest = dest;
     args->x = x;
-    args->y = y;
+    args->y = y;  // Assign pixel dimentions
   }
 
   /* ----- PARALLEL BLUR FUNCTIONS ----- */
